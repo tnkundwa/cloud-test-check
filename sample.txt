@@ -1,0 +1,81 @@
+Slide 1 — Exercise Overview
+Problem statement:
+
+Deploy a reliable, secure, and scalable backend service in the cloud without manual server management.
+
+Support bursty traffic, isolate database/application layers, and automate builds and deployments.
+
+Proposed solution:
+
+Multi-AZ AWS architecture defined with Terraform and deployed as containers on Kubernetes (EKS).
+
+Public ALB handles HTTPS traffic; private subnets isolate app pods and Multi-AZ RDS; GitHub Actions automates validation and image builds.
+
+Slide 2 — Requirements and Assumptions
+Functional requirements:
+
+Expose HTTP/HTTPS API endpoints for client requests.
+
+Persist application data reliably and store static files/backups in object storage.
+
+Non-functional requirements:
+
+High availability across 2 Availability Zones, horizontal pod auto-scaling, and strict network/IAM security.
+
+Constraints:
+
+4-hour time limit; no live cloud account (deliverables validated offline via CLI tools).
+
+Assumptions:
+
+AWS chosen as cloud provider (eu-west-1 / eu-central-1); moderate baseline traffic with bursty spikes.
+
+Existing container image/application code structure; single-region Multi-AZ is sufficient for current SLA.
+
+Slide 3 — Architecture
+(Paste docs/architecture.png on the left/top)
+
+Major components:
+
+Public Subnets: Application Load Balancer (HTTPS) + NAT Gateway.
+
+Private App Subnets: EKS Cluster running stateless app pods (with HPA).
+
+Private Data Subnets: Multi-AZ RDS PostgreSQL (Primary + Standby) + ElastiCache Redis; S3 outside VPC for static assets.
+
+Request flow:
+
+Client → Route 53 → IGW → ALB (TLS) → Ingress / App Pods → Redis / RDS Primary
+
+Outbound image pulls from ECR route through the NAT Gateway.
+
+Slide 4 — Implementation
+Infrastructure as Code (infrastructure/): Modular Terraform (vpc.tf, eks.tf, rds.tf, variables.tf, outputs.tf) with no hardcoded secrets.
+
+Docker (docker/): Multi-stage Dockerfile with slim base image, non-root user, and HEALTHCHECK.
+
+Kubernetes (kubernetes/): Deployment (probes + CPU/memory limits), Service, Ingress, ConfigMap, and HPA.
+
+CI/CD (.github/workflows/): Runs terraform fmt/validate, YAML linting, and docker build on push.
+
+Repository structure: Clean separation into infrastructure/, docker/, kubernetes/, .github/workflows/, and docs/.
+
+Slide 5 — Security and Reliability
+IAM & permissions: Least-privilege IAM roles; pods use IRSA to access only required AWS services (S3, Secrets Manager).
+
+Network security: 3-tier VPC (public vs. private subnets) + Security Groups restricting DB access strictly to app pods.
+
+Secrets management: Credentials stored in AWS Secrets Manager / Kubernetes Secrets—never in Git.
+
+High availability: Multi-AZ pod scheduling, HPA auto-scaling, and Multi-AZ RDS synchronous failover (RPO = 0).
+
+Monitoring & logging: CloudWatch / Prometheus metrics, centralized logs, and automated health/latency alerts.
+
+Slide 6 — Testing, Limitations and Improvements
+Implemented: Full architecture diagram, modular Terraform code, Dockerfile, K8s manifests, and CI workflow.
+
+Validated: terraform fmt, terraform validate, local docker build & container run, and kubectl dry-run/YAML checks.
+
+Could not implement & why: Live terraform apply and real AWS failover testing (no cloud account provided); live EKS cluster deployment (local environment only).
+
+Potential improvements: Add VPC Endpoints (cut NAT Gateway costs for ECR/S3), ArgoCD for GitOps sync, and automated security scanning (tfsec/trivy) in CI.
